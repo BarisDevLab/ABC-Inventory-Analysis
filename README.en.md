@@ -24,7 +24,7 @@ Both screenshots were captured from the local production build with the built-in
 
 | Module | What it helps you do |
 | --- | --- |
-| ABC and Pareto | Rank items by annual usage value and examine class shares and cumulative value. |
+| ABC and Pareto | Rank items by annual usage value and explore class shares and cumulative value in Signal (default), Market, or Rank view. |
 | XYZ | Classify variability using the coefficient of variation of demand across equal periods. |
 | ABC-XYZ | Combine economic importance and demand variability in a nine-cell matrix using SKUs or item names. |
 | Period comparison | Compare monetary differences, additions, removals, and class transitions across equivalent periods. |

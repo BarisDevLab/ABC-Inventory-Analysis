@@ -2,7 +2,7 @@
 
 ## Sürüm kararı
 
-GitHub Release listesi ve uzak Git etiketleri boş. Hazırlıktan önce uygulama paketi `0.1.0` sürümündeydi. Python tabanlı uygulamadan statik tarayıcı uygulamasına geçilmiş olsa da daha önce yayımlanmış `1.x`, `2.x` veya `3.x` sürüm çizgisi tespit edilmedi. Bu nedenle ilk kararlı sürüm için `1.0.0` seçildi. npm paket sürümü ve kilit dosyasındaki kök sürüm aynı. Git etiketi yayımlanacağı zaman karşılığı `v1.0.0` olacak. JSON analiz paketinin biçim sürümü ayrı bir sözleşmedir ve `1` olarak kaldı. [Semantic Versioning 2.0.0](https://semver.org/)
+İlk kararlı sürüm `v1.0.0` Git etiketi ve GitHub Release olarak yayımlandı. Pareto grafiğindeki yeni görünüm seçenekleri mevcut analiz sözleşmeleriyle uyumlu olduğundan, SemVer minör sürümü `v1.1.0` hazırlandı. npm paket sürümü ve kilit dosyasındaki iki kök sürüm alanı `1.1.0` ile eşleşir. JSON analiz paketinin biçim sürümü `1` olarak kaldı. [Semantic Versioning 2.0.0](https://semver.org/) · [v1.0.0](https://github.com/BarisDevLab/ABC-Inventory-Analysis/releases/tag/v1.0.0)
 
 ## Proje lisansı
 
