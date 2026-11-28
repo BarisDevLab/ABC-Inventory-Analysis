@@ -186,17 +186,34 @@ export function paretoModel(
     // pixel transform during drag, pan, scroll and PNG export.
     const widgetFill = darkTheme ? '#0d121b' : '#f7f9fc';
     const widgetEdge = darkTheme ? '#293346' : '#dbe3ee';
+    const percentageLabels = [0, 50, 100].map(value => percent(value, language, 0));
+    const valueLabels = ticks.map(value => {
+      const tick = fmt(value / scale);
+      if (tick.length <= 14) return tick;
+      const exponential = (value / scale).toExponential(2);
+      return language === 'tr' ? exponential.replace('.', ',') : exponential;
+    });
+    const longestTick = Math.max(...[...valueLabels, ...percentageLabels].map(label => label.length));
+    // A conservative per-character budget for the numeric tick font leaves
+    // clearance on both sides of the labels at the native size and in SVG/PNG.
+    const widgetWidth = Math.max(120, plotWidth - 40);
+    const tickGutter = Math.min(.42, (22 + longestTick * 8) / widgetWidth);
+    plot.margin = { ...plot.margin, l: 20, r: 20 };
     plot.shapes = [[.565, 1], [-.08, .545]].map(([y0, y1]) => ({
-      type: 'rect', xref: 'paper', yref: 'paper', x0: -.025, x1: 1.025, y0, y1,
+      type: 'rect', xref: 'paper', yref: 'paper', x0: 0, x1: 1, y0, y1,
       layer: 'below', fillcolor: widgetFill, line: { color: widgetEdge, width: 1 },
     }));
-    Object.assign(plot.yaxis!, { domain: [.025, .437], title: { text: valueUnit } });
+    plot.annotations = plot.annotations?.map(heading => ({ ...heading, xshift: 14 }));
+    Object.assign(plot.yaxis!, { domain: [.025, .437], ticktext: valueLabels });
     Object.assign(plot.yaxis2!, {
-      anchor: 'x', overlaying: undefined, domain: [.61, .9], side: 'left', title: undefined,
-      tickvals: [0, 50, 100], ticktext: [0, 50, 100].map(value => percent(value, language, 0)),
+      anchor: 'x', overlaying: undefined, domain: [.61, .9], side: 'left',
+      tickvals: [0, 50, 100], ticktext: percentageLabels,
       showgrid: true, gridcolor: grid, zeroline: false,
     });
-    Object.assign(plot.xaxis!, { anchor: 'y', title: undefined });
+    // Rank zero is a product coordinate. Plotly's default x-axis zeroline
+    // crosses that first bar even while idle, independently of hover spikes.
+    Object.assign(plot.xaxis!, { anchor: 'y', domain: [tickGutter, 1 - 16 / widgetWidth],
+      title: undefined, zeroline: false });
     Object.assign(line, { fill: 'tozeroy', fillcolor: darkTheme ? 'rgba(255,71,138,.13)' : 'rgba(201,24,89,.10)' });
   }
   if (rank) {

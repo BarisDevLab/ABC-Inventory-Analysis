@@ -130,6 +130,25 @@ try {
   await wait(() => (document.querySelector('h1').textContent==='ABC analizi'));
   await click('Örnek veriyle dene');await wait(() => (document.querySelector('.chart-container .plot-host')));await evaluate(() => (document.querySelector('.chart-container .plot-host').scrollIntoView({block:'center'})));await wait(() => (document.querySelector('.plot-host')?.data?.length===4), [], 'Pareto rendered');await evaluate(() => (document.querySelectorAll('.plot-host')[1].scrollIntoView({block:'center'})));await wait(() => (document.querySelectorAll('.plot-host.plot-loaded').length===2), [], 'Two charts rendered', 10000);
   assert(await evaluate(() => (document.querySelector('[data-kpi=total]').dataset.value==='304.000,00 TL')),'Demo total matches Python');await screenshot('02-desktop-dashboard','.dashboard-hero');await screenshot('03-desktop-pareto','.chart-container');
+  for (const compact of [false, true]) {
+    if (compact) await clickSelector('.pareto-panel .chart-toolbar input');
+    await wait(expected => document.querySelector('.pareto-panel .plot-host').layout.height === expected, [compact ? 422 : 492]);
+    assert(await evaluate(expectedUnit => {
+      const plot = document.querySelector('.pareto-panel .plot-host');
+      const [upper, lower] = [...plot.querySelectorAll('.shapelayer path')]
+        .map(path => path.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+      const inside = (selector, frame) => [...plot.querySelectorAll(selector)].every(label => {
+        const box = label.getBoundingClientRect();
+        return box.left >= frame.left + 2 && box.right <= frame.right - 2 &&
+          box.top >= frame.top + 2 && box.bottom <= frame.bottom - 2;
+      });
+      return upper.left === lower.left && upper.right === lower.right &&
+        inside('.y2tick text', upper) && inside('.ytick text, .xtick text', lower) &&
+        !plot.querySelector('.xzl, .spikeline, .ytitle') && !!plot.querySelector('.yzl') &&
+        [...plot.querySelectorAll('.annotation-text')].some(label => label.textContent.endsWith(' · ' + expectedUnit));
+    }, [compact ? 'Bin TL' : 'TL']), 'Signal widget borders, interior tick labels and idle grid are aligned');
+  }
+  await clickSelector('.pareto-panel .chart-toolbar input');
   await screenshot('03b-desktop-distribution','section[aria-labelledby="distribution-heading"]');await screenshot('03c-desktop-results','section[aria-labelledby="results-heading"]');await screenshot('03d-desktop-report','section[aria-labelledby="report-heading"]');
   await click('Dağılım grafiğini PNG indir');const donutPng=await download('abc_deger_dagilimi.png');assert(donutPng.readUInt32BE(16)===2880,'Distribution PNG download works');
   await evaluate(() => (document.querySelector('.group-filters input').click()));await wait(() => (document.querySelector('.plot-host').data[0].y.length===2));
