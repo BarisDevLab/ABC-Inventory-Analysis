@@ -59,6 +59,7 @@ const click = text => evaluate(label => {
   if (!button) throw new Error('Missing button');
   button.click();
 }, [text]);
+const clickSelector = selector => evaluate((selector) => (document.querySelector(selector).click()), [selector]);
 const route = hash => evaluate(destination => { location.hash = destination; }, [hash]);
 const set = (selector, value) => evaluate((target, nextValue) => {
   const input = document.querySelector(target);
@@ -133,12 +134,48 @@ try {
   await click('Dağılım grafiğini PNG indir');const donutPng=await download('abc_deger_dagilimi.png');assert(donutPng.readUInt32BE(16)===2880,'Distribution PNG download works');
   await evaluate(() => (document.querySelector('.group-filters input').click()));await wait(() => (document.querySelector('.plot-host').data[0].y.length===2));
   assert(await evaluate(() => (document.querySelector('.plot-host').data[1].y[0]>96&&document.querySelector('[data-kpi=total]').dataset.value==='304.000,00 TL')),'Filter preserves original cumulative shares and KPIs');
-  await click('PNG indir');const png=await download('abc_pareto_analizi.png');assert(png.readUInt32BE(16)===2880&&png.readUInt32BE(20)===1600,'Real PNG download is 2880x1600');
+  assert(await evaluate(() => document.querySelector('.pareto-panel').dataset.paretoView === 'signal'), 'Signal is the default Pareto view');
+  await set('.pareto-panel .range-controls input:first-of-type', 2);
+  const pngName = 'abc_pareto_analizi.png';
+  const pngs = [];
+  for (const theme of ['light', 'dark']) {
+    if (await evaluate(expected => document.documentElement.dataset.theme !== expected, [theme])) await clickSelector('.theme-toggle');
+    for (const [index, view] of ['market', 'signal', 'rank'].entries()) {
+      await evaluate(buttonIndex => document.querySelectorAll('.pareto-views button')[buttonIndex].click(), [index]);
+      await wait((key, isDark) => {
+        const node = document.querySelector('.pareto-panel .plot-host');
+        const values = key === 'rank' ? node.data?.[0].x : node.data?.[0].y;
+        return node.layout?.uirevision.includes(':' + key + ':') &&
+          node.layout.paper_bgcolor === (isDark ? '#080a0e' : '#ffffff') &&
+          values?.length === 2 &&
+          node.querySelector('.barlayer .point path').style.fill.includes('pareto-fill');
+      }, [view, theme === 'dark']);
+      assert(await evaluate(() => {
+        const inputs = document.querySelectorAll('.range-controls input');
+        return !document.querySelector('.group-filters input').checked && inputs[0].value === '2' && inputs[1].value === '5';
+      }), view + ' preserves the ABC filter and rank range');
+      await wait(() => !document.querySelector('.pareto-export').disabled);
+      await click('PNG indir');
+      const image = await download(pngName);
+      assert(image.readUInt32BE(16) === 2880 && image.readUInt32BE(20) === 1600 &&
+        pngs.every(previous => !previous.equals(image)), view + ' exports its own PNG in ' + theme);
+      pngs.push(image);
+      await rm(resolve(run, 'downloads', pngName));
+      if (view === 'signal') await screenshot('03e-signal-' + theme, '.chart-container');
+    }
+  }
+  await evaluate(() => document.querySelectorAll('.pareto-views button')[1].click());
+  await set('.pareto-panel .range-controls input:first-of-type', 1);
+  await clickSelector('.theme-toggle');
   await click('Excel analiz raporunu indir');const report=await download('abc_stok_analiz_raporu.xlsx');assert(report[0]===0x50&&report[1]===0x4b,'Real worker Excel report downloads');
   await click('Boş Excel şablonu indir');await download('stok_sablonu.xlsx');assert(true,'Empty template downloads');
   await evaluate(() => (document.querySelector('nav a[href="#rehber"]').click()));await wait(() => (document.querySelectorAll('[role=tab]').length===5));await screenshot('04-desktop-guide','.page-hero');
   for(let index=1;index<5;index++){await evaluate((tabIndex) => (document.querySelectorAll('[role=tab]')[tabIndex].click()), [index]);await screenshot(`04b-guide-topic-${index}`,'.guide-tabs');}
   assert(await evaluate(() => (document.querySelector('[role=tabpanel]:not([hidden])').textContent.includes('Endüstri Mühendisliğinde Kullanımı'))),'Guide engineering content present');
+  assert(await evaluate(() => {
+    const panel = document.querySelector('[role=tabpanel]:not([hidden])').textContent;
+    return ['Sinyal (varsayılan)', 'Piyasa', 'Sıralama'].every(label => panel.includes(label));
+  }), 'Turkish guide documents all Pareto views');
   await click('Analiz paneline dön');await wait(() => (!document.querySelector('.page-hero').parentElement.hidden));assert(await evaluate(() => (document.querySelector('[data-kpi=total]').dataset.value==='304.000,00 TL')),'Guide return preserves analysis');
   await set('#target-a',90);await click('Hedefleri uygula');assert(await evaluate(() => (document.querySelector('[role=alert]').textContent.includes('Önceki geçerli hedefler'))),'Invalid targets retain previous settings');
   await set('#target-a',0);await set('#target-b',0);await set('#target-c',100);await click('Hedefleri uygula');await wait(() => (document.querySelector('[data-kpi=C]').dataset.value==='5'));
@@ -187,12 +224,41 @@ try {
   await click('Görünümü sıfırla');await wait(() => (document.querySelector('.plot-host').layout.xaxis.range[0]===-.6));assert(true,'Reset restores chart range');
   const bar=await evaluate(() => {const b=document.querySelector('.plot-host .barlayer .point path').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+Math.min(20,b.height/2)};});
   await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:bar.x,y:bar.y});await wait(() => (document.querySelector('.plot-host .hoverlayer').textContent.includes('Yıllık tüketim miktarı')));assert(true,'Real hover shows Turkish quantity/price/value details');await screenshot('05b-desktop-tooltip');
-  for(const count of [500,2000,5000]){
+  const performance = [];
+  const heapMiB = async () => {
+    await send('HeapProfiler.collectGarbage');
+    const { usedSize } = await send('Runtime.getHeapUsage');
+    return Math.round(usedSize / (1024 * 1024) * 10) / 10;
+  };
+  for(const count of [500,2000,5000,50000]){
     const performanceFile=resolve(run,`performance-${count}.csv`);await writeFile(performanceFile,'Ürün;Yıllık Tüketim;Birim Fiyat (TL)\n'+Array.from({length:count},(_,i)=>`Sentetik ürün ${i+1};${count-i};10`).join('\n'));
+    const started = Date.now();
     await upload(performanceFile);
     await wait((expectedRows, expectedFirstValue, expectedWindow) => (document.querySelector('[data-kpi=products]').dataset.value.replaceAll('.','')===`${expectedRows}`&&document.querySelector('.plot-host')?.data?.[0].y[0]===expectedFirstValue&&document.querySelector('.plot-host .barlayer').querySelectorAll('.point path').length===expectedWindow), [count, count*10, Math.min(500,count)], `Render ${count} products`, 60000);
     await evaluate(() => (new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))));
     assert(true,`${count} products are counted and the visible Pareto window is capped at 500`);
+    const loadMs = Date.now() - started;
+    const beforeMiB = await heapMiB();
+    const switchMs = [];
+    for (const view of ['market', 'rank', 'signal', 'rank', 'market', 'signal']) {
+      const elapsed = await evaluate(async (key, buttonIndex) => {
+        const plot = document.querySelector('.pareto-panel .plot-host');
+        const startedAt = window.performance.now();
+        document.querySelectorAll('.pareto-views button')[buttonIndex].click();
+        for (let frame = 0; frame < 180; frame++) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          if (plot.layout?.uirevision.includes(':' + key + ':') &&
+            plot.querySelector('.barlayer .point path')?.style.fill.includes('pareto-fill')) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            return Math.round(window.performance.now() - startedAt);
+          }
+        }
+        return -1;
+      }, [view, ['market', 'signal', 'rank'].indexOf(view)]);
+      assert(elapsed >= 0, 'View switch completes with gradients at ' + count + ' products');
+      switchMs.push(elapsed);
+    }
+    performance.push({ products: count, loadMs, switchMs, heapMiB: [beforeMiB, await heapMiB()] });
     await screenshot(`05c-desktop-${count}`,'.chart-container');
   }
   await upload(longFile);await wait(() => (document.querySelector('[data-kpi=products]').dataset.value==='60'&&document.querySelector('.plot-host').data[0].y.length===60));
@@ -224,7 +290,6 @@ try {
       dropdown.value = nextValue;
       dropdown.dispatchEvent(new Event('change',{bubbles:true}));
     }, [selector, value]);
-    const clickSelector = selector => evaluate((selector) => (document.querySelector(selector).click()), [selector]);
     const waitForTotal = value => wait(expected => document.querySelector('[data-kpi=total]')?.dataset.value === expected, [value]);
     const comparison = '#comparison-heading + details';
     const library = '#library-heading + details';
@@ -388,6 +453,7 @@ try {
     assert(await evaluate(() => (Object.keys(localStorage).every(key=>['abc:language','abc:theme'].includes(key))&&sessionStorage.length===0&&document.cookie==='')),'Only non-inventory preferences persist outside IndexedDB');
     assert(await evaluate(() => (Promise.all([caches.keys(),navigator.serviceWorker.getRegistrations(),indexedDB.databases()]).then(groups=>groups.every(entries=>entries.length===0)))),'No cache, service worker registration or history database remains');
   }
+  console.log(JSON.stringify({ paretoPerformance: performance }));
   success=true;
 } catch {
   // DevTools errors can contain URLs, page content and local file paths.

@@ -19,7 +19,7 @@ export const ChartsPanel = memo(function ChartsPanel({
   theme?: Theme;
 }) {
   const { language, t, number, percent } = useLocale();
-  const [view, setView] = useState<ParetoView>('market');
+  const [view, setView] = useState<ParetoView>('signal');
   const paint = view === 'rank' ? 'horizontal' : 'vertical';
   const views = [
     ['market', t('Piyasa', 'Market'), t('Çift eksen', 'Dual axis')],

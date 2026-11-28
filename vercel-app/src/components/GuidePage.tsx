@@ -353,6 +353,39 @@ export function GuidePage({ onReturn }: { onReturn: () => void }) {
                       'Zoom, pan, or select product groups and a rank range. Hover or tap for details. Reset the view or download it as a PNG. Filters leave the full analysis unchanged.',
                     )}
                   </p>
+                  <h3>{t('Üç Pareto görünümü', 'Three Pareto views')}</h3>
+                  <ul>
+                    <li>
+                      <strong>{t('Sinyal (varsayılan)', 'Signal (default)')}</strong>
+                      {' · '}
+                      {t(
+                        'Üst panelde basamaklı kümülatif payı, alt panelde yıllık tüketim değerini gösterir. Paneller aynı ürün sırasını paylaşır.',
+                        'The upper panel shows cumulative share as a step line. The lower panel shows annual usage value. Both panels share the same product order.',
+                      )}
+                    </li>
+                    <li>
+                      <strong>{t('Piyasa', 'Market')}</strong>
+                      {' · '}
+                      {t(
+                        'Yıllık değer sütunlarını ve kümülatif pay çizgisini aynı alanda, ayrı eksenlerle gösterir.',
+                        'Shows annual value bars and the cumulative share line together on separate axes.',
+                      )}
+                    </li>
+                    <li>
+                      <strong>{t('Sıralama', 'Rank')}</strong>
+                      {' · '}
+                      {t(
+                        'Yıllık değerleri yatay sütunlarla, kümülatif payı aynı ürün satırlarına hizalanmış sağ panelde gösterir.',
+                        'Shows annual values as horizontal bars and cumulative share in a right-hand panel aligned with the same product rows.',
+                      )}
+                    </li>
+                  </ul>
+                  <p>
+                    {t(
+                      'Görünüm değiştirirken ABC filtreleri ve ürün sıra aralığı korunur. Kümülatif paylar tam analizden alınır. PNG düğmesi seçili grafiği indirir.',
+                      'Switching views keeps your ABC filters and product rank range. Cumulative shares come from the full analysis. The PNG button downloads the selected chart.',
+                    )}
+                  </p>
                   <h3>
                     {t('Endüstri Mühendisliğinde Kullanımı', 'Industrial engineering applications')}
                   </h3>
