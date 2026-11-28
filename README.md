@@ -24,7 +24,7 @@ Görüntüler yerel üretim derlemesinde uygulamanın sentetik örnek verisiyle 
 
 | Modül | Kullanım |
 | --- | --- |
-| ABC ve Pareto | Yıllık parasal tüketim değerine göre ürünleri sıralayın. Grup paylarını ve kümülatif değeri inceleyin. |
+| ABC ve Pareto | Ürünleri yıllık tüketim değerine göre sıralayın. Grup paylarını ve kümülatif değeri Sinyal (varsayılan), Piyasa veya Sıralama görünümünde inceleyin. |
 | XYZ | Eşit dönemlerdeki talebin değişim katsayısıyla değişkenlik sınıfı belirleyin. |
 | ABC-XYZ | Ekonomik önem ve talep değişkenliğini SKU veya ürün adı üzerinden dokuz hücreli matriste birleştirin. |
 | Dönemsel karşılaştırma | Eşdeğer iki dönemin parasal farklarını, eklenen ve çıkan ürünleri ve sınıf geçişlerini izleyin. |

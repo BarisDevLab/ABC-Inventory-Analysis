@@ -1,8 +1,36 @@
 # Değişiklik günlüğü / Changelog
 
-## [1.0.0] · Yayına hazırlık / Release preparation
+## [1.1.0]
 
-İlk kararlı sürüm adayı. Yayın tarihi, etiket ve GitHub Release, yayın onayı sonrasında belirlenecek.
+### Türkçe sürüm notları
+
+**Envanter Zekâsı v1.1.0 — Pareto grafiği**
+
+ABC analizindeki Pareto grafiği, aynı hesaplanan yıllık tüketim değerlerini ve kümülatif payları üç farklı düzende gösterir.
+
+- **Sinyal (varsayılan).** Üst panel basamaklı kümülatif payı, alt panel yıllık tüketim değerini gösterir. Ortak ürün ekseni, yakınlaştırma ve kaydırma sırasında iki paneli hizalı tutar.
+- **Piyasa.** Yıllık tüketim değeri sütunlarını ve kümülatif pay çizgisini aynı grafik alanında iki ayrı eksenle gösterir.
+- **Sıralama.** Yatay değer sütunlarının yanında, aynı ürün satırlarına hizalanan bir kümülatif pay paneli sunar.
+- **Okunabilirlik ve çıktı.** Açık ve koyu temalarda kademeli etiket seyrekleştirme, tam hover bilgisi ve renk geçişli sütunlar sunulur. Sinyal’de para birimi panel başlığında **TL** veya **Bin TL** olarak görünür. PNG seçili görünümü yansıtır.
+- **Karşılaştırma akışı.** Görünüm değişirken ABC filtreleri ve ürün sıra aralığı korunur. Kullanım rehberi üç görünümü Türkçe ve İngilizce açıklar.
+
+### English release notes
+
+**Inventory Intelligence v1.1.0 — Pareto chart**
+
+The ABC Pareto chart presents the same calculated annual usage values and cumulative shares in three layouts.
+
+- **Signal (default).** The upper panel plots cumulative share as a step line. The lower panel shows annual usage value. A shared product axis keeps both panels aligned during zoom and pan.
+- **Market.** Annual usage value bars and the cumulative share line appear together on separate axes.
+- **Rank.** Horizontal value bars sit beside a cumulative-share panel aligned with the same product rows.
+- **Readability and export.** Both themes support adaptive label spacing, full hover details and gradient bars. Signal displays **TL** or **Thousands of TL** in the panel heading. PNG export reflects the selected view.
+- **Comparison workflow.** Switching views preserves ABC filters and the product rank range. The user guide documents all three views in Turkish and English.
+
+[Pareto değişiklikleri / Pareto changes (PR #10)](https://github.com/BarisDevLab/ABC-Inventory-Analysis/pull/10)
+
+## [1.0.0]
+
+[İlk kararlı sürüm / First stable release](https://github.com/BarisDevLab/ABC-Inventory-Analysis/releases/tag/v1.0.0)
 
 ### Türkçe sürüm notları
 
