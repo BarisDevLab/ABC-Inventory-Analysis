@@ -73,3 +73,103 @@
     transition: none;
   }
 }
+
+:root[data-theme='dark'] .pareto-panel {
+  --pareto-canvas: #080a0e;
+}
+.pareto-views,
+.pareto-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.pareto-views {
+  margin-bottom: 0.8rem;
+}
+.pareto-views button {
+  flex: 1;
+  display: grid;
+  justify-items: start;
+  gap: 0.15rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--pareto-edge);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.pareto-views button[aria-pressed='true'] {
+  border-inline-start: 3px solid var(--primary);
+  background: var(--soft);
+}
+.pareto-views button:hover {
+  background: var(--soft);
+}
+.pareto-views small,
+.pareto-panel .group-filters small {
+  font-size: 0.73rem;
+  color: var(--muted);
+}
+.pareto-panel .group-filters label {
+  gap: 0.35rem;
+  border: 1px solid var(--pareto-edge);
+  border-radius: 6px;
+  padding: 0.25rem 0.4rem;
+}
+.pareto-panel .chart-toolbar button {
+  border-radius: 5px;
+}
+.pareto-keys {
+  border-block: 1px solid var(--pareto-edge);
+  padding-block: 0.42rem;
+  gap: 0.45rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.pareto-keys span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+.pareto-keys i {
+  width: 0.8rem;
+  height: 0.56rem;
+  border-radius: 2px;
+  background: #2979ff;
+}
+.pareto-keys span:nth-child(2) i {
+  height: 2px;
+  background: #ff478a;
+}
+.pareto-keys span:nth-child(3) i,
+.pareto-keys span:nth-child(4) i {
+  height: 0;
+  border-top: 2px dotted #ad7300;
+  background: none;
+}
+.pareto-keys span:nth-child(4) i {
+  border-color: #008396;
+}
+.pareto-panel[data-pareto-view='signal'] .plot-host {
+  border-inline-start: 2px solid var(--pareto-edge);
+}
+.pareto-panel[data-pareto-view='rank'] .pareto-keys {
+  justify-content: space-between;
+}
+.pareto-panel .pareto-tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--pareto-edge);
+  border-radius: 8px;
+}
+.pareto-panel .pareto-tools button,
+.pareto-panel .pareto-tools button:not([aria-pressed='true']) {
+  border-color: transparent;
+}
+.pareto-panel .chart-toolbar .pareto-export {
+  border-color: var(--primary);
+  color: var(--primary);
+}
