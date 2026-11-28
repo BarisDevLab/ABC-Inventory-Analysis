@@ -1,11 +1,14 @@
-import { memo, useMemo, useRef, useState } from 'react';
+import { useEffect, memo, useMemo, useRef, useState } from 'react';
 import type { PlotlyHTMLElement } from 'plotly.js';
 import type { Analysis, Group } from '../core/abc';
 import { GROUPS } from '../core/abc';
+import type { ParetoView } from '../charts/models';
 import { visibleRows, paretoModel, distributionModel, PARETO_WINDOW_SIZE } from '../charts/models';
 import { Plot, downloadPng } from '../charts/Plot';
 import { useLocale } from '../ui/locale';
 import type { Theme } from '../ui/locale';
+import { Icon } from '../ui/Icon';
+import './pareto.css';
 import { GroupTable } from './ResultsTables';
 
 export const ChartsPanel = memo(function ChartsPanel({
@@ -16,6 +19,24 @@ export const ChartsPanel = memo(function ChartsPanel({
   theme?: Theme;
 }) {
   const { language, t, number, percent } = useLocale();
+  const panel = useRef<HTMLElement>(null);
+  const [plotWidth, setPlotWidth] = useState(760);
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || !panel.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width > 0) setPlotWidth(Math.round(width / 24) * 24);
+    });
+    observer.observe(panel.current);
+    return () => observer.disconnect();
+  }, []);
+  const [view, setView] = useState<ParetoView>('signal');
+  const paint = view === 'rank' ? 'horizontal' : 'vertical';
+  const views = [
+    ['market', t('Piyasa', 'Market'), t('Çift eksen', 'Dual axis')],
+    ['signal', t('Sinyal', 'Signal'), t('Ayrı paneller', 'Split panels')],
+    ['rank', t('Sıralama', 'Rank'), t('Yatay görünüm', 'Horizontal view')],
+  ] as const;
   const [groups, setGroups] = useState<Group[]>([...GROUPS]);
   const [range, setRange] = useState({
     length: analysis.rows.length,
@@ -43,15 +64,19 @@ export const ChartsPanel = memo(function ChartsPanel({
     [analysis, groups, first, last],
   );
   const prepared = useMemo(
-    () => paretoModel(rows, analysis.targets, compact, 'zoom', 0, language, theme),
-    [rows, analysis.targets, compact, language, theme],
+    () => paretoModel(rows, analysis.targets, compact, 'zoom', 0, language, theme, view, plotWidth),
+    [rows, analysis.targets, compact, language, theme, view, plotWidth],
   );
   const model = useMemo(
     () => ({
       data: prepared.data,
-      layout: { ...prepared.layout, dragmode: mode, uirevision: `${first}:${last}:${revision}` },
+      layout: {
+        ...prepared.layout,
+        dragmode: mode,
+        uirevision: `${first}:${last}:${view}:${revision}`,
+      },
     }),
-    [prepared, mode, first, last, revision],
+    [prepared, mode, first, last, view, revision],
   );
   const distribution = useMemo(
     () => distributionModel(analysis, language, theme),
@@ -76,12 +101,33 @@ export const ChartsPanel = memo(function ChartsPanel({
   }
   return (
     <>
-      <section className="panel chart-container" aria-labelledby="pareto-heading">
+      <section
+        className="panel chart-container pareto-panel"
+        ref={panel}
+        data-pareto-view={view}
+        aria-labelledby="pareto-heading"
+      >
         <div className="panel-heading">
-          <h2 id="pareto-heading">{t('Değerin yoğunlaştığı ürünler', 'Pareto analysis')}</h2>
-          <span className="subtle-label">
-            {t('Ekonomik öncelik sınırları', 'Value thresholds')}
+          <div>
+            <h2 id="pareto-heading">{t('Değerin yoğunlaştığı ürünler', 'Pareto analysis')}</h2>
+            <p>
+              {t(
+                'Yıllık tüketim değeri ve kümülatif pay',
+                'Annual usage value and cumulative share',
+              )}
+            </p>
+          </div>
+          <span className="pareto-heading-icon">
+            <Icon name="signal" />
           </span>
+        </div>
+        <div className="pareto-views" role="group" aria-label={t('Grafik görünümü', 'Chart view')}>
+          {views.map(([id, label, description]) => (
+            <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>
+              <strong>{label}</strong>
+              <small>{description}</small>
+            </button>
+          ))}
         </div>
         <div className="chart-controls">
           <fieldset>
@@ -104,6 +150,9 @@ export const ChartsPanel = memo(function ChartsPanel({
                     }
                   />
                   <span className={`group-badge group-${group}`}>{group}</span>
+                  <small>
+                    {percent(analysis.summary.find((item) => item.group === group)?.share ?? 0, 1)}
+                  </small>
                 </label>
               ))}
             </div>
@@ -178,19 +227,30 @@ export const ChartsPanel = memo(function ChartsPanel({
           )}
         </div>
         <div className="chart-toolbar">
-          <button aria-pressed={mode === 'zoom'} onClick={() => setMode('zoom')}>
-            {t('Yakınlaştır', 'Zoom')}
-          </button>
-          <button aria-pressed={mode === 'pan'} onClick={() => setMode('pan')}>
-            {t('Kaydır', 'Pan')}
-          </button>
-          <button onClick={() => setRevision(revision + 1)}>
-            {t('Görünümü sıfırla', 'Reset view')}
-          </button>
+          <div
+            className="pareto-tools"
+            role="group"
+            aria-label={t('Grafik araçları', 'Chart tools')}
+          >
+            <button aria-pressed={mode === 'zoom'} onClick={() => setMode('zoom')}>
+              <Icon name="zoom" />
+              {t('Yakınlaştır', 'Zoom')}
+            </button>
+            <button aria-pressed={mode === 'pan'} onClick={() => setMode('pan')}>
+              <Icon name="pan" />
+              {t('Kaydır', 'Pan')}
+            </button>
+            <button onClick={() => setRevision(revision + 1)}>
+              <Icon name="reset" />
+              {t('Görünümü sıfırla', 'Reset view')}
+            </button>
+          </div>
           <button
+            className="pareto-export"
             disabled={saving || !rows.length}
             onClick={() => save(pareto.current, 'abc_pareto_analizi')}
           >
+            <Icon name="download" />
             {t('PNG indir', 'Download PNG')}
           </button>
           <label>
@@ -202,8 +262,27 @@ export const ChartsPanel = memo(function ChartsPanel({
             {t('Kompakt grafik', 'Compact chart')}
           </label>
         </div>
+        <div className="pareto-keys" aria-label={t('Grafik açıklaması', 'Chart legend')}>
+          <span>
+            <i />
+            {t('Yıllık değer', 'Annual value')}
+          </span>
+          <span>
+            <i />
+            {t('Kümülatif pay', 'Cumulative share')}
+          </span>
+          <span>
+            <i />
+            A/B {percent(analysis.targets.a, 0)}
+          </span>
+          <span>
+            <i />
+            B/C {percent(analysis.targets.a + analysis.targets.b, 0)}
+          </span>
+        </div>
         {rows.length ? (
           <Plot
+            paretoPaint={paint}
             data={model.data}
             layout={model.layout}
             label={t(

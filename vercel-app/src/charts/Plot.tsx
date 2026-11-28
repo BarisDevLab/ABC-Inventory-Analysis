@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Data, Layout, PlotlyHTMLElement } from 'plotly.js';
 import { useLocale } from '../ui/locale';
+import { paintParetoBars, rasterizePareto } from './paretoPaint';
 import { loadPlotly } from './plotly';
 export function Plot({
   data,
@@ -8,11 +9,13 @@ export function Plot({
   label,
   kind,
   onReady,
+  paretoPaint,
 }: {
   data: Data[];
   layout: Partial<Layout>;
   label: string;
   kind?: 'donut';
+  paretoPaint?: 'horizontal' | 'vertical';
   onReady?: (node: PlotlyHTMLElement | null) => void;
 }) {
   const { t, language } = useLocale();
@@ -43,6 +46,9 @@ export function Plot({
     const node = ref.current!,
       id = ++renderId.current;
     let disposed = false;
+    const paint = () => {
+      if (paretoPaint) paintParetoBars(node, paretoPaint === 'horizontal');
+    };
     const task = queue.current.then(async () => {
       if (disposed) return;
       const Plotly = await loadPlotly();
@@ -69,6 +75,10 @@ export function Plot({
             locale: language,
             showTips: false,
           });
+      if (!disposed && paretoPaint) {
+        paint();
+        plot.on('plotly_afterplot', paint);
+      }
       previous.current = { data, layout, language };
       plotted.current = true;
       if (!disposed && renderId.current === id) {
@@ -82,8 +92,11 @@ export function Plot({
     });
     return () => {
       disposed = true;
+      if (paretoPaint && plotted.current) {
+        (node as unknown as PlotlyHTMLElement).removeAllListeners('plotly_afterplot');
+      }
     };
-  }, [data, layout, language, visible]);
+  }, [data, layout, language, visible, paretoPaint]);
   useEffect(() => {
     const node = ref.current!;
     let width = node.clientWidth,
@@ -127,6 +140,7 @@ export function Plot({
       <div
         ref={ref}
         className={`plot-host ${kind === 'donut' ? 'donut-host' : ''} ${loaded ? 'plot-loaded' : ''}`}
+        data-pareto-paint={paretoPaint}
         role="img"
         aria-label={label}
         aria-busy={visible && !loaded && !error}
@@ -138,7 +152,15 @@ export function Plot({
 export async function downloadPng(node: PlotlyHTMLElement | null, filename: string) {
   if (!node) throw new Error('Grafik henüz hazır değil. Lütfen bekleyin.');
   const Plotly = await loadPlotly();
-  const data = await Plotly.toImage(node, { format: 'png', width: 1440, height: 800, scale: 2 });
+  const paint = node.dataset.paretoPaint;
+  const data = paint
+    ? await rasterizePareto(
+        await Plotly.toImage(node, { format: 'svg', width: 1440, height: 800 }),
+        paint === 'horizontal',
+        2880,
+        1600,
+      )
+    : await Plotly.toImage(node, { format: 'png', width: 1440, height: 800, scale: 2 });
   const link = document.createElement('a');
   link.href = data;
   link.download = `${filename}.png`;
