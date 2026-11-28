@@ -191,15 +191,18 @@ try {
   await upload(longFile);await wait(() => (document.querySelector('[data-kpi=products]').dataset.value==='60'));await wait(() => (document.querySelector('.group-filters input')));await evaluate(() => {const filter=document.querySelector('.group-filters input');if(!filter.checked)filter.click();document.querySelector('.chart-container').scrollIntoView({block:'start'});});await wait(() => (document.querySelector('.plot-host')?.data?.[0].y.length===60));
   assert(await evaluate(() => (document.querySelector('.table-scroll[aria-label="Ürün bazlı ABC sonuçları"] tbody').rows.length===50)),'Large table is paginated');await screenshot('05-desktop-sixty','.chart-container');
   await click('Yakınlaştır');await evaluate(() => (document.querySelector('.plot-host').scrollIntoView({block:'center'})));await delay(300);
-  const dragPoint = () => evaluate(() => {
-    const surface = document.querySelector('.plot-host .nsewdrag');
+  const dragPoint = (upper = false) => evaluate(useUpper => {
+    const surfaces = [...document.querySelectorAll('.plot-host .nsewdrag')];
+    const surface = useUpper
+      ? surfaces.reduce((top, candidate) => candidate.getBoundingClientRect().top < top.getBoundingClientRect().top ? candidate : top)
+      : surfaces[0];
     const b = surface.getBoundingClientRect();
     for (const [fx,fy] of [[.2,.3],[.18,.35],[.25,.38],[.22,.45],[.28,.25]]) {
       const x = b.x + b.width * fx, y = b.y + b.height * fy;
       if (document.elementFromPoint(x,y) === surface) return {x,y,w:b.width,h:b.height};
     }
     throw new Error('Could not find an unobscured plot drag surface');
-  });
+  }, [upper]);
   async function drag(x1,y1,x2,y2) {
     await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:x1,y:y1});
     await send('Input.dispatchMouseEvent',{type:'mousePressed',x:x1,y:y1,button:'left',buttons:1,clickCount:1});
@@ -222,6 +225,16 @@ try {
   await drag(point.x,point.y,point.x+point.w*.15,point.y);
   await wait((previousLeft) => (Math.abs(document.querySelector('.plot-host').layout.xaxis.range[0]-previousLeft)>.1), [oldLeft], 'Real drag pan', 8000);assert(true,'Real mouse drag pans plot');
   await click('Görünümü sıfırla');await wait(() => (document.querySelector('.plot-host').layout.xaxis.range[0]===-.6));assert(true,'Reset restores chart range');
+  point = await dragPoint(true);
+  await drag(point.x, point.y, point.x + point.w * .24, point.y);
+  await wait(() => Math.abs(document.querySelector('.plot-host').layout.xaxis.range[0] + .6) > .1,
+    [], 'Upper widget pans the shared product axis', 8000);
+  assert(await evaluate(() => {
+    const plot = document.querySelector('.plot-host');
+    return plot._fullLayout.yaxis.anchor === 'x' && plot._fullLayout.yaxis2.anchor === 'x';
+  }), 'Both Signal widgets use the same product axis during interaction');
+  await click('Görünümü sıfırla');
+  await wait(() => document.querySelector('.plot-host').layout.xaxis.range[0] === -.6);
   const bar=await evaluate(() => {const b=document.querySelector('.plot-host .barlayer .point path').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+Math.min(20,b.height/2)};});
   await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:bar.x,y:bar.y});await wait(() => (document.querySelector('.plot-host .hoverlayer').textContent.includes('Yıllık tüketim miktarı')));assert(true,'Real hover shows Turkish quantity/price/value details');await screenshot('05b-desktop-tooltip');
   const performance = [];

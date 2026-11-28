@@ -44,7 +44,7 @@ export type ParetoView = 'market' | 'signal' | 'rank';
 
 export function paretoModel(
   rows: readonly AnalysisRow[], targets: Analysis['targets'], compact: boolean,
-  mode: 'zoom' | 'pan', revision: number, language: Language = 'tr', theme: Theme = 'light', view?: ParetoView,
+  mode: 'zoom' | 'pan', revision: number, language: Language = 'tr', theme: Theme = 'light', view?: ParetoView, plotWidth = 760,
 ): { data: Data[]; layout: Partial<Layout> } {
   const { palette, layout, axis, t, fmt } = chartStyle(language, theme);
   const darkTheme = theme === 'dark';
@@ -128,18 +128,32 @@ export function paretoModel(
   const plot = model.layout;
   const rank = view === 'rank';
   const split = view === 'signal';
-  const labels = rows.length <= (compact ? 4 : 8);
+  const plotArea = Math.max(100, plotWidth - (rank ? 184 : 144));
+  const names = rows.map(row => Array.from(row.product));
+  const longest = names.reduce((length, name) => Math.max(length, name.length), 0);
+  const labelWidth = Math.max(44, Math.min(185, longest * 6 + 12));
+  const slots = rank ? (compact ? 10 : 13) : Math.max(1, Math.floor(plotArea / labelWidth));
+  const stride = Math.max(1, Math.ceil(rows.length / slots));
+  const ranks = x.filter(index => index % stride === 0);
+  const nameLimit = rank ? Math.max(14, Math.min(30, Math.floor(plotWidth * .22 / 6)))
+    : Math.max(8, Math.floor(plotArea / Math.max(1, ranks.length) / 6) - 1);
+  const tickNames = ranks.map(index => {
+    const name = names[index];
+    return escapeHtml(name.length > nameLimit ? name.slice(0, nameLimit - 1).join('') + '…' : name.join(''));
+  });
+  const valueSlots = rank ? slots : Math.max(1, Math.floor(plotArea / 66));
+  const valueStride = Math.max(1, Math.ceil(rows.length / valueSlots));
+  const valueUnit = scale === 1000 ? t('Bin TL', 'Thousands of TL') : 'TL';
+  const valueTitle = t('Yıllık tüketim değeri', 'Annual usage value') + ' · ' + valueUnit;
   const valueFormat = new Intl.NumberFormat(language, { notation: 'compact', compactDisplay: 'long', maximumFractionDigits: 1 });
   const values = rows.map(row => row.value);
-  const names = rows.map(row => escapeHtml(Array.from(row.product).slice(0, 19).join('')));
   const shares = rows.map(row => row.cumulative);
   const [bars, line, ...thresholds] = model.data;
   Object.assign(bars, {
     width: rank ? .58 : split ? .76 : .54,
-    ...(labels && {
-      text: values.map(value => value >= 1000 ? valueFormat.format(value) : fmt(value)),
-      textposition: 'outside', textfont: { size: 12, color: palette.text },
-    }),
+    text: values.map((value, index) => index % valueStride === 0
+      ? (value >= 1000 ? valueFormat.format(value) : fmt(value)) : ''),
+    textposition: 'outside', textfont: { size: 12, color: palette.text },
   });
   Object.assign(line, {
     line: { color: highlight, width: split ? 3 : 3.2, shape: split ? 'hv' : 'linear' },
@@ -148,29 +162,37 @@ export function paretoModel(
   });
   Object.assign(plot, {
     showlegend: false,
-    margin: { l: rank ? 124 : compact ? 54 : 78, r: compact ? 40 : 63, t: 37, b: 55 },
+    margin: { l: rank ? Math.max(120, nameLimit * 6 + 12) : compact ? 60 : 82, r: compact ? 45 : 63, t: split ? 20 : 37, b: split ? 62 : 64 },
     hoverlabel: { ...paretoLayout.hoverlabel, font: { ...layout.hoverlabel?.font, size: 13 },
       bgcolor: darkTheme ? '#111823' : '#ffffff' },
     annotations: [
-      { xref: 'paper', yref: 'paper', x: 0, y: 1, yshift: 22, xanchor: 'left', showarrow: false,
-        text: '<b>' + (split ? t('Kümülatif pay', 'Cumulative share') : t('Yıllık değer · TL', 'Annual value · TL')) + '</b>',
+      { xref: 'paper', yref: 'paper', x: 0, y: split ? .967 : 1, yshift: split ? 0 : 22, xanchor: 'left', showarrow: false,
+        text: '<b>' + (split ? t('Kümülatif pay', 'Cumulative share') : valueTitle) + '</b>',
         font: { color: split ? highlight : palette.text, size: 12 } },
       ...(!split ? [{ xref: 'paper', yref: 'paper', x: 1, y: 1, yshift: 22, xanchor: 'right', showarrow: false,
         text: '<b>' + t('Kümülatif pay', 'Cumulative share') + '</b>', font: { color: highlight, size: 12 } }] : [
-        { xref: 'paper', yref: 'paper', x: 0, y: .59, xanchor: 'left', showarrow: false,
-          text: '<b>' + t('Yıllık değer · TL', 'Annual value · TL') + '</b>', font: { color: palette.text, size: 12 } },
+        { xref: 'paper', yref: 'paper', x: 0, y: .515, xanchor: 'left', showarrow: false,
+          text: '<b>' + valueTitle + '</b>', font: { color: palette.text, size: 12 } },
       ]),
     ],
-    height: compact ? 440 : split ? 446 : 398,
+    height: split ? (compact ? 422 : 492) : (compact ? 350 : 398),
   });
-  Object.assign(plot.yaxis!, { title: undefined });
+  Object.assign(plot.yaxis!, { title: split || rank ? undefined : { text: valueUnit } });
   Object.assign(plot.yaxis2!, { title: undefined });
-  Object.assign(plot.xaxis!, { showspikes: true, spikemode: 'across', spikesnap: 'hovered data',
+  Object.assign(plot.xaxis!, { tickvals: ranks, ticktext: tickNames, tickangle: 0, showspikes: true, spikemode: 'across', spikesnap: 'hovered data',
     spikethickness: 1, spikedash: 'dot', spikecolor: palette.axis });
   if (split) {
-    Object.assign(plot.yaxis!, { domain: [0, .54], title: undefined });
+    // Keep one shared Plotly x-axis so both widget surfaces use the same
+    // pixel transform during drag, pan, scroll and PNG export.
+    const widgetFill = darkTheme ? '#0d121b' : '#f7f9fc';
+    const widgetEdge = darkTheme ? '#293346' : '#dbe3ee';
+    plot.shapes = [[.565, 1], [-.08, .545]].map(([y0, y1]) => ({
+      type: 'rect', xref: 'paper', yref: 'paper', x0: -.025, x1: 1.025, y0, y1,
+      layer: 'below', fillcolor: widgetFill, line: { color: widgetEdge, width: 1 },
+    }));
+    Object.assign(plot.yaxis!, { domain: [.025, .437], title: { text: valueUnit } });
     Object.assign(plot.yaxis2!, {
-      overlaying: undefined, domain: [.66, 1], side: 'left', title: undefined,
+      anchor: 'x', overlaying: undefined, domain: [.61, .9], side: 'left', title: undefined,
       tickvals: [0, 50, 100], ticktext: [0, 50, 100].map(value => percent(value, language, 0)),
       showgrid: true, gridcolor: grid, zeroline: false,
     });
@@ -184,15 +206,15 @@ export function paretoModel(
       const threshold = index ? targets.a + targets.b : targets.a;
       Object.assign(trace, { x: [threshold, threshold], y: [-.5, rows.length - .5], xaxis: 'x2', yaxis: 'y' });
     });
-    const stride = Math.max(1, Math.ceil(rows.length / 10));
-    const ranks = x.filter(index => index % stride === 0);
     plot.xaxis = { ...paretoAxis, domain: [0, .59], range: [0, upper], gridcolor: grid,
-      title: { text: t('Yıllık değer (TL)', 'Annual value (TL)') } };
+      tickmode: 'array', tickvals: ticks.filter((_, index) => index % 2 === 0 || index === ticks.length - 1),
+      ticktext: ticks.filter((_, index) => index % 2 === 0 || index === ticks.length - 1).map(value => fmt(value / scale)),
+      title: { text: valueUnit } };
     plot.xaxis2 = { ...paretoAxis, domain: [.67, 1], anchor: 'y', range: [0, 100],
       tickvals: [0, 50, 100], ticktext: [0, 50, 100].map(value => percent(value, language, 0)),
       gridcolor: grid, title: { text: t('Kümülatif pay', 'Cumulative share') } };
     plot.yaxis = { ...paretoAxis, range: [rows.length - .4, -.6], showgrid: true, gridcolor: grid,
-      tickvals: ranks, ticktext: ranks.map(index => names[index]) };
+      tickmode: 'array', tickvals: ranks, ticktext: tickNames };
     delete plot.yaxis2;
   }
   return model;

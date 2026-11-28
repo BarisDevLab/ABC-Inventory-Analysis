@@ -45,3 +45,28 @@ describe('Pareto görünüm seçenekleri', () => {
     if (view === 'rank') expect(layout.xaxis2?.domain?.[0]).toBeGreaterThan(layout.xaxis?.domain?.[1] ?? 1);
   });
 });
+
+describe('Pareto kompakt yerleşimi', () => {
+  const analysis = calculateAbc(sampleData());
+  it.each(['signal', 'market', 'rank'] as const)('%s yeterli alanda adları ve değer etiketlerini korur', view => {
+    const normal = paretoModel(analysis.rows, analysis.targets, false, 'zoom', 0, 'tr', 'dark', view, 900);
+    const compact = paretoModel(analysis.rows, analysis.targets, true, 'zoom', 0, 'tr', 'dark', view, 900);
+    const { layout, data } = compact;
+    const ranks = view === 'rank' ? layout.yaxis : layout.xaxis;
+    const values = view === 'rank' ? layout.xaxis : layout.yaxis;
+    expect(ranks?.ticktext).toEqual(analysis.rows.map(row => row.product));
+    expect(values?.title).toMatchObject({ text: 'Bin TL' });
+    expect(data[0]).toMatchObject({ text: expect.arrayContaining([expect.stringContaining('bin')]) });
+    expect(data).toEqual(normal.data);
+    const narrow = paretoModel(analysis.rows, analysis.targets, true, 'zoom', 0, 'tr', 'dark', view, 230);
+    if (view !== 'rank') expect(narrow.layout.xaxis?.tickvals?.length).toBeLessThan(analysis.rows.length);
+  });
+  it('Sinyal iki widget için tek ürün ekseni kullanır', () => {
+    const { data, layout } = paretoModel(analysis.rows, analysis.targets, false, 'pan', 0, 'tr', 'dark', 'signal');
+    expect(layout.shapes).toHaveLength(2);
+    expect(layout.yaxis?.anchor).toBeUndefined();
+    expect(layout.yaxis2?.anchor).toBe('x');
+    expect(data[0]).toMatchObject({ x: [0, 1, 2, 3, 4] });
+    expect(data[1]).toMatchObject({ x: [0, 1, 2, 3, 4] });
+  });
+});

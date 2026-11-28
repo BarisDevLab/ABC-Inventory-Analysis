@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState } from 'react';
+import { useEffect, memo, useMemo, useRef, useState } from 'react';
 import type { PlotlyHTMLElement } from 'plotly.js';
 import type { Analysis, Group } from '../core/abc';
 import { GROUPS } from '../core/abc';
@@ -19,6 +19,17 @@ export const ChartsPanel = memo(function ChartsPanel({
   theme?: Theme;
 }) {
   const { language, t, number, percent } = useLocale();
+  const panel = useRef<HTMLElement>(null);
+  const [plotWidth, setPlotWidth] = useState(760);
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || !panel.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width > 0) setPlotWidth(Math.round(width / 24) * 24);
+    });
+    observer.observe(panel.current);
+    return () => observer.disconnect();
+  }, []);
   const [view, setView] = useState<ParetoView>('signal');
   const paint = view === 'rank' ? 'horizontal' : 'vertical';
   const views = [
@@ -53,8 +64,8 @@ export const ChartsPanel = memo(function ChartsPanel({
     [analysis, groups, first, last],
   );
   const prepared = useMemo(
-    () => paretoModel(rows, analysis.targets, compact, 'zoom', 0, language, theme, view),
-    [rows, analysis.targets, compact, language, theme, view],
+    () => paretoModel(rows, analysis.targets, compact, 'zoom', 0, language, theme, view, plotWidth),
+    [rows, analysis.targets, compact, language, theme, view, plotWidth],
   );
   const model = useMemo(
     () => ({
@@ -92,6 +103,7 @@ export const ChartsPanel = memo(function ChartsPanel({
     <>
       <section
         className="panel chart-container pareto-panel"
+        ref={panel}
         data-pareto-view={view}
         aria-labelledby="pareto-heading"
       >
@@ -253,7 +265,7 @@ export const ChartsPanel = memo(function ChartsPanel({
         <div className="pareto-keys" aria-label={t('Grafik açıklaması', 'Chart legend')}>
           <span>
             <i />
-            {t('Yıllık değer · TL', 'Annual value · TL')}
+            {t('Yıllık değer', 'Annual value')}
           </span>
           <span>
             <i />
