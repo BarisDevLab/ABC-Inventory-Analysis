@@ -1,6 +1,7 @@
 {
   "installCommand": "npm ci --ignore-scripts",
   "buildCommand": "npm run build -- --mode deployment",
+  "git": { "deploymentEnabled": { "security/exceljs-import-hardening": false } },
   "headers": [
     {
       "source": "/(.*)",
