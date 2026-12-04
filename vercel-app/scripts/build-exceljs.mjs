@@ -20,8 +20,9 @@ if (excel.version !== '4.4.0' || uuid.version !== '11.1.1') {
 
 const hash = createHash('sha256');
 const cryptoShim = join(root, 'scripts/excel-crypto.cjs');
+const importGuards = join(root, 'scripts/excel-import-guards.cjs');
 const globals = join(root, 'scripts/excel-browser-globals.mjs');
-for (const input of [script, join(root, 'package-lock.json'), cryptoShim, globals]) {
+for (const input of [script, join(root, 'package-lock.json'), cryptoShim, globals, importGuards]) {
   hash.update(await readFile(input));
 }
 const sourceDirectory = join(excelRoot, 'lib');
@@ -61,6 +62,16 @@ const shims = new Map([
   ['uuid', browserUuid],
 ]);
 
+// These import backports target the pinned upstream source only. Check each
+// anchor exactly once and require both patched modules in every generated build.
+const worksheetPath = join(sourceDirectory, 'xlsx/xform/sheet/worksheet-xform.js');
+const xlsxPath = join(sourceDirectory, 'xlsx/xlsx.js');
+const patchedPaths = new Set();
+function replaceOnce(source, before, after) {
+  if (source.split(before).length !== 2) throw new Error('ExcelJS import guard source anchor changed');
+  return source.replace(before, after);
+}
+
 const { outputFiles, metafile } = await build({
   absWorkingDir: root,
   entryPoints: [browserEntry],
@@ -86,6 +97,19 @@ const { outputFiles, metafile } = await build({
           .replace(/^require\('(?:core-js\/modules\/[^']+|regenerator-runtime\/runtime)'\);\r?\n/gm, '');
         return { contents, loader: 'js' };
       });
+      builder.onLoad({ filter: /(?:worksheet-xform|xlsx)\.js$/ }, async ({ path }) => {
+        if (path !== worksheetPath && path !== xlsxPath) return;
+        const source = await readFile(path, 'utf8');
+        const contents = path === worksheetPath
+          // CVE-2026-128337: XML rule IDs and references cannot resolve inherited properties.
+          ? replaceOnce(source, '  const cfMap = {};\n  const ruleMap = {};',
+            '  const cfMap = Object.create(null);\n  const ruleMap = Object.create(null);')
+          // CVE-2026-128339: validate the parsed workbook before any merge is materialized.
+          : replaceOnce(source, '    this.reconcile(model, options);',
+            `    require(${JSON.stringify(importGuards)}).checkWorksheetMerges(model.worksheets);\n    this.reconcile(model, options);`);
+        patchedPaths.add(path);
+        return { contents, loader: 'js', resolveDir: dirname(path) };
+      });
       builder.onResolve({ filter: /^(?:buffer|crypto|events|fs|setimmediate|stream|string_decoder|util|uuid)$/ }, ({ path }) => {
         if (path === 'fs' || path === 'setimmediate') return { path, namespace: 'exceljs-browser-stub' };
         return { path: shims.get(path) };
@@ -100,6 +124,9 @@ const { outputFiles, metafile } = await build({
   }],
 });
 
+if (!patchedPaths.has(worksheetPath) || !patchedPaths.has(xlsxPath)) {
+  throw new Error('ExcelJS browser bundle is missing an import guard.');
+}
 const inputs = Object.keys(metafile.inputs);
 const forbidden = /(?:^|\/)node_modules\/(?:browserify|elliptic|crypto-browserify|browserify-sign|create-ecdh|core-js|regenerator-runtime|setimmediate)(?:\/|$)/;
 if (inputs.some(path => forbidden.test(path)) || Object.values(metafile.outputs).some(output => output.imports.length)) {
