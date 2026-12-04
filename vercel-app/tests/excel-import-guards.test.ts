@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
@@ -36,6 +37,8 @@ describe('ExcelJS import defenses', () => {
       rules: [{ type: 'dataBar', priority: 1, gradient: false, cfvo: [{ type: 'min' }, { type: 'max' }] }],
     });
     const bytes = new Uint8Array(await excel.xlsx.writeBuffer());
+    const prototypes = [Object.prototype, Array.prototype, Function.prototype];
+    const before = prototypes.map(prototype => Object.getOwnPropertyDescriptors(prototype));
     const parsed = new ExcelJS.Workbook();
     await parsed.xlsx.load(bytes.buffer);
     expect(parsed.getWorksheet('Sentetik')?.hasMerges).toBe(true);
@@ -43,5 +46,6 @@ describe('ExcelJS import defenses', () => {
       conditionalFormattings: [{ rules: [{ type: 'dataBar', gradient: false }] }],
     });
     expect((await readInventoryFile(bytes, 'sentetik.xlsx')).rows).toEqual([['Sentetik parça', 2, 3]]);
+    assert.deepEqual(prototypes.map(prototype => Object.getOwnPropertyDescriptors(prototype)), before);
   });
 });

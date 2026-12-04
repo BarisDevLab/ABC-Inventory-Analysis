@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
+import ExcelJS from 'exceljs';
 
 const manifest = JSON.parse(readFileSync('dist/.vite/manifest.json', 'utf8'));
 const excel = Object.keys(manifest).filter(key => manifest[key].name === 'exceljs-browser');
@@ -64,6 +65,29 @@ for (const filename of ['csv-utf-8-comma.csv', 'xlsx-demo.xlsx']) {
   assert.equal(result.ok, true, result.message);
   assert.equal(result.result.result.analysis.total, 304000);
 }
+// Ordinary two-cell merges, one over the app's count budget. Even with a
+// missing guard this fixture remains small and does not exhaust memory.
+const workbook = new ExcelJS.Workbook();
+const sheet = workbook.addWorksheet('Synthetic');
+sheet.addRows([['Ürün', 'Yıllık Tüketim', 'Birim Fiyat (TL)'], ['Sentetik ürün', 2, 3]]);
+for (let row = 1; row <= 2049; row++) sheet.mergeCells(row, 5, row, 6);
+const requestMergeFixture = async () => request(analysisWorker, {
+  kind: 'file',
+  bytes: Uint8Array.from(await workbook.xlsx.writeBuffer()).buffer,
+  name: 'synthetic-merge-budget.xlsx',
+  targets,
+  configuration: { sheet: 0, header: 1, numbers: 'auto' },
+  intent: 'open',
+});
+const rejected = await requestMergeFixture();
+assert.equal(rejected.ok, false, 'the real browser bundle rejects a workbook over the merge-count budget');
+assert.equal(typeof rejected.message, 'string');
+sheet.unMergeCells('E2049:F2049');
+const accepted = await requestMergeFixture();
+assert.equal(accepted.ok, true, accepted.message);
+assert.equal(accepted.result.result.analysis.total, 6);
+console.log('Production analysis worker: merge-count budget verified with bounded synthetic XLSX.');
+
 const template = await request(excelWorker, { kind: 'template' });
 assert.equal(template.ok, true, template.message);
 assert.equal(new DataView(template.buffer).getUint32(0), 0x504b0304);

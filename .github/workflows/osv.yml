@@ -1,0 +1,58 @@
+name: OSV dependency scan
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 5 * * 2'
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install verified OSV-Scanner v2.7.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          scanner="$RUNNER_TEMP/osv-scanner"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 2 --max-time 90 --output "$scanner" \
+            https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          printf '%s  %s\n' fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 "$scanner" | sha256sum --check
+          chmod 700 "$scanner"
+          "$scanner" --version
+      - name: Scan npm lockfiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          inventory="$RUNNER_TEMP/osv-lockfiles"
+          git ls-files -z -- 'package-lock.json' '**/package-lock.json' > "$inventory"
+          args=()
+          while IFS= read -r -d '' lockfile; do
+            if [[ ! -f "$lockfile" || -L "$lockfile" ]]; then
+              echo '::error title=OSV scan failed::Expected a regular, tracked npm lockfile.'
+              exit 2
+            fi
+            args+=(--lockfile "./$lockfile")
+          done < "$inventory"
+          if (("${#args[@]}" == 0)); then
+            echo '::error title=OSV scan failed::No tracked npm lockfiles.'
+            exit 2
+          fi
+          status=0
+          "$RUNNER_TEMP/osv-scanner" scan source --all-vulns "${args[@]}" || status=$?
+          case "$status" in
+            0) echo 'OSV scan completed with no findings.' ;;
+            1) echo '::error title=OSV vulnerabilities found::See the dependency findings above.' ;;
+            *) echo "::error title=OSV scan failed::Scanner returned exit code $status." ;;
+          esac
+          exit "$status"
