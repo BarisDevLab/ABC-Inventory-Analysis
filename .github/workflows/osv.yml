@@ -48,8 +48,11 @@ jobs:
             echo '::error title=OSV scan failed::No tracked npm lockfiles.'
             exit 2
           fi
+          # Use an empty trusted config so PR content cannot add ignore rules.
+          config="$RUNNER_TEMP/osv-no-ignores.toml"
+          : > "$config"
           status=0
-          "$RUNNER_TEMP/osv-scanner" scan source --all-vulns "${args[@]}" || status=$?
+          "$RUNNER_TEMP/osv-scanner" scan source --config "$config" --all-vulns "${args[@]}" || status=$?
           case "$status" in
             0) echo 'OSV scan completed with no findings.' ;;
             1) echo '::error title=OSV vulnerabilities found::See the dependency findings above.' ;;
