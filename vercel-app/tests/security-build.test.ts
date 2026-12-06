@@ -25,6 +25,18 @@ describe('Güvenli bağımlılık ve tarayıcı paketi sözleşmesi',()=>{
       expect(provenance.bundledPackages).not.toContain(name);
     }
   });
+  it('keeps the verified ExcelJS browser source without Node archive dependencies', () => {
+    const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+    const excel = lock.packages['node_modules/exceljs'];
+    const archive = 'vendor/exceljs-browser-source-4.4.0.tgz';
+    expect(excel.resolved).toBe('file:' + archive);
+    expect(excel.integrity).toBe('sha512-' + createHash('sha512').update(readFileSync(archive)).digest('base64'));
+    expect(Object.keys(excel.dependencies).sort()).toEqual(['dayjs', 'fast-csv', 'jszip', 'readable-stream', 'saxes', 'uuid']);
+    const locked = Object.keys(lock.packages).map(path => path.split('node_modules/').at(-1));
+    for (const name of ['glob', 'archiver', 'archiver-utils', 'unzipper', 'fstream', 'rimraf', 'zip-stream']) {
+      expect(locked).not.toContain(name);
+    }
+  });
   it('UUID v3 ve v5 küçük dış tampona sessiz yazmaz',()=>{
     const namespace='6ba7b810-9dad-11d1-80b4-00c04fd430c8';
     for(const fn of [v3,v5])expect(()=>fn('abc',namespace,new Uint8Array(8),4)).toThrow(RangeError);
