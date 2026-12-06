@@ -187,6 +187,9 @@ async function checkZip(bytes: Uint8Array): Promise<void> {
   }
   let offset = directoryStart, inflated = 0, actualTotal = 0;
   const localEntries = new Set<number>();
+  const packagePaths = new Set<string>();
+  const occupied: { first: number; last: number }[] = [];
+  const pathDecoder = new TextDecoder('utf-8', { fatal: true });
   for (let index = 0; index < count; index++) {
     if (offset + 46 > end || view.getUint32(offset, true) !== 0x02014b50 || (view.getUint16(offset + 8, true) & 1)) throw new FileImportError(XLSX_ERROR);
     inflated += view.getUint32(offset + 24, true);
@@ -203,6 +206,14 @@ async function checkZip(bytes: Uint8Array): Promise<void> {
     if (view.getUint16(local + 26, true) !== nameSize || start + compressedSize > directoryStart
       || !bytes.subarray(offset + 46, offset + 46 + nameSize)
         .every((byte, index) => byte === bytes[local + 30 + index])) throw new FileImportError(XLSX_ERROR);
+    const path = pathDecoder.decode(bytes.subarray(offset + 46, offset + 46 + nameSize))
+      .replace(/^\//u, '').replace(/\/$/u, '');
+    if (!path || path.includes('\\') || path.includes('\0') || packagePaths.has(path) ||
+        path.split('/').some(part => !part || part === '.' || part === '..')) {
+      throw new FileImportError(XLSX_ERROR);
+    }
+    packagePaths.add(path);
+    occupied.push({ first: local, last: start + compressedSize });
     if(method===0){
       if(compressedSize!==declaredSize)throw new FileImportError(XLSX_ERROR);
       actualTotal+=compressedSize;
@@ -224,7 +235,10 @@ async function checkZip(bytes: Uint8Array): Promise<void> {
     }else throw new FileImportError(XLSX_ERROR);
     offset = next;
   }
-  if (offset !== end) throw new FileImportError(XLSX_ERROR);
+  occupied.sort((a, b) => a.first - b.first);
+  if (offset !== end || occupied.some((entry, index) => index > 0 && entry.first < occupied[index - 1].last)) {
+    throw new FileImportError(XLSX_ERROR);
+  }
 }
 
 function excelValue(value: CellValue | undefined): Cell {

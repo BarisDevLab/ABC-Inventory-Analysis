@@ -63,14 +63,46 @@ const shims = new Map([
 ]);
 
 // These import backports target the pinned upstream source only. Check each
-// anchor exactly once and require both patched modules in every generated build.
+// anchor exactly once and require all patched modules in every generated build.
 const worksheetPath = join(sourceDirectory, 'xlsx/xform/sheet/worksheet-xform.js');
 const xlsxPath = join(sourceDirectory, 'xlsx/xlsx.js');
+const workbookPath = join(sourceDirectory, 'xlsx/xform/book/workbook-xform.js');
+const cellMatrixPath = join(sourceDirectory, 'utils/cell-matrix.js');
+const definedNamesPath = join(sourceDirectory, 'doc/defined-names.js');
+const guards = `require(${JSON.stringify(importGuards)})`;
+const worksheetStart = '  parseOpen(node) {';
 const patchedPaths = new Set();
 function replaceOnce(source, before, after) {
   if (source.split(before).length !== 2) throw new Error('ExcelJS import guard source anchor changed');
   return source.replace(before, after);
 }
+
+const patches = new Map([
+  [worksheetPath, source => {
+    let contents = replaceOnce(source, '  const cfMap = {};\n  const ruleMap = {};',
+      '  const cfMap = Object.create(null);\n  const ruleMap = Object.create(null);');
+    contents = replaceOnce(contents, worksheetStart,
+      `${worksheetStart}\n    if (this.importBudget) ${guards}.guardWorksheetNode(node, this.importBudget);`);
+    return contents;
+  }],
+  [workbookPath, source => replaceOnce(source, worksheetStart,
+    `${worksheetStart}\n    if (this.importBudget) ${guards}.guardWorkbookNode(node, this.importBudget);`)],
+  [cellMatrixPath, source => replaceOnce(source, 'this.sheets = {};', 'this.sheets = Object.create(null);')],
+  [definedNamesPath, source => {
+    const contents = replaceOnce(source, 'this.matrixMap = {};', 'this.matrixMap = Object.create(null);');
+    return replaceOnce(contents, '(this.matrixMap = {})', '(this.matrixMap = Object.create(null))');
+  }],
+  [xlsxPath, source => {
+    let contents = replaceOnce(source, 'parseWorkbook(stream) {\n    const xform = new WorkbookXform();',
+      'parseWorkbook(stream, budget) {\n    const xform = new WorkbookXform();\n    xform.importBudget = budget;');
+    contents = replaceOnce(contents, 'await this.parseWorkbook(stream);',
+      'await this.parseWorkbook(stream, (model.importBudget ??= {}));');
+    contents = replaceOnce(contents, 'const xform = new WorksheetXform(options);\n    const worksheet = await xform.parseStream(stream);',
+      'const xform = new WorksheetXform(options);\n    xform.importBudget = (model.importBudget ??= {});\n    const worksheet = await xform.parseStream(stream);');
+    return replaceOnce(contents, '    this.reconcile(model, options);',
+      `    ${guards}.checkWorksheetMerges(model.worksheets);\n    ${guards}.checkDefinedNames(model.definedNames);\n    delete model.importBudget;\n    this.reconcile(model, options);`);
+  }],
+]);
 
 const { outputFiles, metafile } = await build({
   absWorkingDir: root,
@@ -97,16 +129,10 @@ const { outputFiles, metafile } = await build({
           .replace(/^require\('(?:core-js\/modules\/[^']+|regenerator-runtime\/runtime)'\);\r?\n/gm, '');
         return { contents, loader: 'js' };
       });
-      builder.onLoad({ filter: /(?:worksheet-xform|xlsx)\.js$/ }, async ({ path }) => {
-        if (path !== worksheetPath && path !== xlsxPath) return;
-        const source = await readFile(path, 'utf8');
-        const contents = path === worksheetPath
-          // CVE-2026-128337: XML rule IDs and references cannot resolve inherited properties.
-          ? replaceOnce(source, '  const cfMap = {};\n  const ruleMap = {};',
-            '  const cfMap = Object.create(null);\n  const ruleMap = Object.create(null);')
-          // CVE-2026-128339: validate the parsed workbook before any merge is materialized.
-          : replaceOnce(source, '    this.reconcile(model, options);',
-            `    require(${JSON.stringify(importGuards)}).checkWorksheetMerges(model.worksheets);\n    this.reconcile(model, options);`);
+      builder.onLoad({ filter: /(?:worksheet-xform|workbook-xform|cell-matrix|defined-names|xlsx)\.js$/ }, async ({ path }) => {
+        const patch = patches.get(path);
+        if (!patch) return;
+        const contents = patch(await readFile(path, 'utf8'));
         patchedPaths.add(path);
         return { contents, loader: 'js', resolveDir: dirname(path) };
       });
@@ -124,11 +150,11 @@ const { outputFiles, metafile } = await build({
   }],
 });
 
-if (!patchedPaths.has(worksheetPath) || !patchedPaths.has(xlsxPath)) {
+if (patchedPaths.size !== patches.size) {
   throw new Error('ExcelJS browser bundle is missing an import guard.');
 }
 const inputs = Object.keys(metafile.inputs);
-const forbidden = /(?:^|\/)node_modules\/(?:browserify|elliptic|crypto-browserify|browserify-sign|create-ecdh|core-js|regenerator-runtime|setimmediate)(?:\/|$)/;
+const forbidden = /(?:^|\/)node_modules\/(?:browserify|elliptic|crypto-browserify|browserify-sign|create-ecdh|core-js|regenerator-runtime|setimmediate|glob|archiver|archiver-utils|fstream|rimraf|unzipper|zip-stream)(?:\/|$)/;
 if (inputs.some(path => forbidden.test(path)) || Object.values(metafile.outputs).some(output => output.imports.length)) {
   throw new Error('Unexpected dependency or unresolved import in the ExcelJS browser bundle.');
 }

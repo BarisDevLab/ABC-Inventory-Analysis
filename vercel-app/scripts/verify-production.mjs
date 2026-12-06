@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
-import ExcelJS from 'exceljs';
+import ExcelJS from '../src/generated/exceljs-browser.cjs';
 
 const manifest = JSON.parse(readFileSync('dist/.vite/manifest.json', 'utf8'));
 const excel = Object.keys(manifest).filter(key => manifest[key].name === 'exceljs-browser');
