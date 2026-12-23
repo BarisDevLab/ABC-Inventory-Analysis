@@ -60,6 +60,9 @@
   "overrides": {
     "jsdom": {
       "parse5": "8.1.1"
+    },
+    "exceljs": {
+      "fast-csv": "5.0.9"
     }
   }
 }
